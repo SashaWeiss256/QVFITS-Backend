@@ -4,6 +4,7 @@ import prisma from '../../../../utils/db.mjs';
 import { AppError } from '../../../../utils/AppError.js';
 import { requireAdmin, requirePermission } from '../../../../middleware/adminAuth.mjs';
 import validate from '../../../../middleware/validate.mjs';
+import { announcesShopChange } from '../../../../utils/sockets.js';
 import { productSlugify, firstFree } from '../../../../services/catalog/slugs.mjs';
 import { toView, viewContext, loadCatalog, views } from '../../../../services/catalog/views.mjs';
 import { recordMovement, setVariantStock } from '../../../../services/catalog/stock.mjs';
@@ -16,6 +17,8 @@ import { bulkPatchSchema, idsSchema, productCreateSchema, productPatchSchema, re
  */
 const router = express.Router();
 router.use(requireAdmin);
+// Every saved change to a product reaches open storefronts.
+router.use(announcesShopChange('catalog'));
 
 const ATTEMPTS = 3;
 const view = requirePermission('products', 'view');
@@ -41,6 +44,7 @@ const uniqueSlug = async (base, selfId) => {
 
 // Stored shapes: optional photo and text fields become explicit values.
 const cleanPhotos = (photos) => photos?.map(({ id, url, width, height, widths, colorId }) => ({ id, url: url ?? null, width, height, widths: widths ?? [], colorId: colorId ?? null }));
+const cleanPosts = (posts) => posts?.map(({ id, photo, postUrl, handle }) => ({ id, photo: photo ? cleanPhotos([photo])[0] : null, postUrl, handle: handle || null }));
 
 const byName = (req) => req.admin.name;
 
@@ -97,6 +101,7 @@ router.post('/', edit, validate(productCreateSchema), async (req, res) => {
             details: data.details ?? [],
             variants: type === 'kit' ? [] : data.variants ?? [],
             photos: cleanPhotos(data.photos) ?? [],
+            instagram: cleanPosts(data.instagram) ?? [],
             seo: data.seo ?? { title: '', description: '' },
         },
     });
@@ -110,6 +115,7 @@ router.post('/', edit, validate(productCreateSchema), async (req, res) => {
 router.patch('/:id', edit, validate(productPatchSchema), async (req, res) => {
     const { updatedAt: openedAt, ...patch } = req.body;
     if (patch.photos) patch.photos = cleanPhotos(patch.photos);
+    if (patch.instagram) patch.instagram = cleanPosts(patch.instagram);
     await assertReferences(patch);
 
     // Written only if nobody saved in between (orders move stock too); otherwise read again and retry.
@@ -211,6 +217,8 @@ router.post('/:id/duplicate', edit, async (req, res) => {
             name: `${src.name} (copy)`,
             status: 'draft',
             pinnedBestseller: false,
+            // An unset Json field reads as null, which Prisma won't write back.
+            colorSettings: src.colorSettings ?? undefined,
             variants: src.variants.map((v) => ({ ...v, id: v.id.replace(id, slug), stock: 0 })),
         },
     });

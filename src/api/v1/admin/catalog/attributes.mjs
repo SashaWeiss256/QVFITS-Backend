@@ -5,6 +5,7 @@ import prisma from '../../../../utils/db.mjs';
 import { AppError } from '../../../../utils/AppError.js';
 import { requireAdmin, requirePermission } from '../../../../middleware/adminAuth.mjs';
 import validate from '../../../../middleware/validate.mjs';
+import { announcesShopChange } from '../../../../utils/sockets.js';
 import { nextSlug } from '../../../../services/catalog/slugs.mjs';
 import { crudTable } from '../crudTable.mjs';
 import { readDocument } from '../../../../services/catalog/views.mjs';
@@ -19,6 +20,8 @@ import { linkedFrom } from '../../../../services/shop/links.mjs';
  */
 const router = express.Router();
 router.use(requireAdmin);
+// Categories, colours, sizes, groups, items and filters shape the shop and its menu; open storefronts read them again.
+router.use(announcesShopChange('catalog', 'content'));
 
 const inLinks = async (kind, row) => {
     const where = await linkedFrom(kind, row.id);

@@ -5,6 +5,7 @@ import { AppError } from '../../../utils/AppError.js';
 import { can } from '../../../utils/permissions.mjs';
 import { requireAdmin } from '../../../middleware/adminAuth.mjs';
 import validate from '../../../middleware/validate.mjs';
+import { announcesShopChange } from '../../../utils/sockets.js';
 import { activeZones, readSettings, updateSettings } from '../../../services/shop/settings.mjs';
 import { crudTable } from './crudTable.mjs';
 
@@ -14,6 +15,8 @@ import { crudTable } from './crudTable.mjs';
  */
 const router = express.Router();
 router.use(requireAdmin);
+// The shop's details, delivery zones and ways to pay show on the storefront and at checkout; open ones read them again.
+router.use(announcesShopChange('content'));
 
 const money = z.number().int().min(0);
 const settingsPatch = z.object({

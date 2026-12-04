@@ -3,6 +3,7 @@ import { AppError } from '../../utils/AppError.js';
 import { newRowId } from '../../utils/ids.mjs';
 import { returnStock } from '../catalog/stock.mjs';
 import { notifyCustomer } from '../notify/outbox.mjs';
+import { orderChanged, returnChanged } from '../../utils/sockets.js';
 import { readSettings } from '../shop/settings.mjs';
 import { recordTransaction } from './orders.mjs';
 
@@ -56,7 +57,7 @@ export const createReturn = async (order, input, extra = {}) => {
     const lines = linesFromOrder(order, input.lines);
     const open = await prisma.returnRequest.findFirst({ where: { orderId: order.id, status: { notIn: CLOSED } } });
     if (open) throw new AppError('There is already an open request for this order.', 409);
-    return prisma.returnRequest.create({
+    const ret = await prisma.returnRequest.create({
         data: {
             id: newRowId('ret'),
             orderId: order.id,
@@ -71,6 +72,8 @@ export const createReturn = async (order, input, extra = {}) => {
             ...extra,
         },
     });
+    returnChanged(ret, 'return:new');
+    return ret;
 };
 
 /** A shopper's request, inside the return window. */
@@ -135,7 +138,7 @@ export const updateReturnStatus = async (ret, { status, note, amount }, by) => {
             });
             await notifyCustomer(updated, 'refunded', `${give.toLocaleString('en-UG')} UGX to your ${order.payment === 'cash' ? 'hand at the showroom' : 'mobile money'}.`);
         }
-        if (status === 'exchanged' && order) await prisma.order.update({ where: { id: order.id }, data: { status: 'exchanged' } });
+        if (status === 'exchanged' && order) orderChanged(await prisma.order.update({ where: { id: order.id }, data: { status: 'exchanged' } }));
     } catch (error) {
         // A refund that was refused leaves the request where it was.
         await prisma.returnRequest.updateMany({ where: { id: ret.id, status }, data: { status: ret.status } });
@@ -143,5 +146,6 @@ export const updateReturnStatus = async (ret, { status, note, amount }, by) => {
     }
 
     const updated = await prisma.returnRequest.update({ where: { id: ret.id }, data: { note: note ?? ret.note ?? null } });
+    returnChanged(updated);
     return { ret: updated, refunded };
 };

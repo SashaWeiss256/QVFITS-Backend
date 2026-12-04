@@ -5,6 +5,7 @@ import { newRowId } from '../../utils/ids.mjs';
 import { env } from '../../env.mjs';
 import { AppError } from '../../utils/AppError.js';
 import { applyPaid, paidSoFar, toShopperOrder } from '../sales/orders.mjs';
+import { orderChanged } from '../../utils/sockets.js';
 import { getStatus, isPesapalConfigured, PESAPAL_ENV, submitOrder } from './pesapal.mjs';
 
 /**
@@ -38,7 +39,7 @@ export const takesOnlinePayment = (order) => isPesapalConfigured() && ONLINE_MET
 const recount = async (order) => {
     const paid = await paidSoFar(order.id);
     const paymentStatus = paid >= order.total ? 'paid' : paid > 0 ? 'part_paid' : 'unpaid';
-    if (paymentStatus !== order.paymentStatus) await prisma.order.update({ where: { id: order.id }, data: { paymentStatus } });
+    if (paymentStatus !== order.paymentStatus) orderChanged(await prisma.order.update({ where: { id: order.id }, data: { paymentStatus } }));
 };
 
 /**

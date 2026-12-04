@@ -1,6 +1,6 @@
 import prisma from '../../utils/db.mjs';
 import { enqueueEmail } from '../emails/queue.mjs';
-import { toCustomer } from '../../utils/sockets.js';
+import { orderChanged } from '../../utils/sockets.js';
 import { orderSummary } from '../emails/orderSummary.mjs';
 
 /**
@@ -33,8 +33,8 @@ const STATUS_WORDS = {
 
 /** Tells the customer their order moved; staff can also send the same words on WhatsApp. */
 export const notifyCustomer = async (order, status, extra = '') => {
-    // A signed-in shopper's open order page refreshes itself.
-    toCustomer(order.customerId, 'order:updated', { id: order.id, ref: order.ref, status });
+    // Staff screens and a signed-in shopper's open order page refresh themselves.
+    orderChanged(order);
     const words = STATUS_WORDS[status];
     if (!words) return null;
     return queueEmail({

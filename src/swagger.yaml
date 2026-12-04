@@ -9,8 +9,12 @@ info:
     Admin routes take `Authorization: Bearer <accessToken>` (15 minutes). The refresh token
     is an httpOnly cookie (`qvfits_admin_rt`) scoped to `/api/v1/auth/admin`.
 
-    Live updates: Socket.IO at /socket.io (WebSocket only), auth { token } with an access token.
-    Staff get `order:new`; a shopper gets `order:updated` for their own orders.
+    Live updates: Socket.IO at /socket.io (WebSocket only). With auth { token } (an access
+    token; an invalid one is refused): staff get `order:new`, `order:updated`, `return:new`,
+    `return:updated`, `message:new` and `review:new`; a shopper gets `order:updated` and
+    `return:updated` for their own. With no token, the storefront gets
+    `shop:changed { scopes: ["catalog" | "content"] }` (no data) after any change it shows,
+    batched per second.
 servers:
   - url: http://localhost:5000/api/v1
     description: Development server
@@ -362,7 +366,7 @@ paths:
   /catalog/products:
     get:
       tags: [Catalog]
-      summary: Live pieces, filtered and sorted (kits are listed separately)
+      summary: Live pieces, filtered and sorted (kits are listed separately); colours the admin hid (colorSettings) are left off
       parameters:
         - { name: categoryId, in: query, schema: { type: string } }
         - { name: size, in: query, schema: { type: string } }
@@ -390,10 +394,10 @@ paths:
   /catalog/kits:
     get: { tags: [Catalog], summary: 'Live kits whose every piece is live and in stock', responses: { '200': { description: OK } } }
   /catalog/reviews:
-    get: { tags: [Catalog], summary: Approved reviews, responses: { '200': { description: OK } } }
+    get: { tags: [Catalog], summary: 'Approved reviews; ?productId= for one piece', responses: { '200': { description: OK } } }
     post:
       tags: [Catalog]
-      summary: A shopper's review, saved as pending (10 per hour per address)
+      summary: A shopper's review { name, text, stars, productId? }, saved as pending (10 per hour per address); a filled-in hidden website field is dropped
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, text, stars], properties: { name: { type: string }, text: { type: string }, stars: { type: integer, minimum: 1, maximum: 5 }, productId: { type: string, nullable: true } } } } } }
       responses: { '201': { description: Saved as pending }, '429': { $ref: '#/components/responses/Error' } }
   /catalog/size-chart:
@@ -563,7 +567,9 @@ paths:
   /site/menu-feature:
     get: { tags: [Newsletter and site], summary: 'The Shop menu''s picture tile', responses: { '200': { description: OK } } }
   /site/home:
-    get: { tags: [Newsletter and site], summary: 'The home page parts the admin has saved (heroSlides, movements, feed) and the About page pictures (about: hero, home, court, pool, showroom); the client fills in the rest', responses: { '200': { description: OK } } }
+    get: { tags: [Newsletter and site], summary: 'The home page parts the admin has saved (heroSlides, movements, feed), the About page pictures (about: hero, home, court, pool, showroom) and words (aboutText); the client fills in the rest', responses: { '200': { description: OK } } }
+  /site/pages:
+    get: { tags: [Newsletter and site], summary: 'The page words the admin has changed (shop, product, about, sizeGuide, contact, checkout, trackOrder, notFound, footer); the client keeps the originals', responses: { '200': { description: OK } } }
   /site/contact:
     post: { tags: [Newsletter and site], summary: 'Contact form; lands in Messages and emails the shop (10 per hour per address)', responses: { '200': { description: OK } } }
   /site/vee/questions:
@@ -579,7 +585,7 @@ paths:
   /admin/vee/questions:
     get: { tags: [Newsletter and site], summary: 'What shoppers asked Vee; DELETE /{id}', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
   /admin/content/{doc}:
-    patch: { tags: [Newsletter and site], summary: 'offers (offers edit), menu-feature (categories edit) or home (offers edit; only heroSlides, movements, feed and about, each sent whole), merged one level deep; GET reads it', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
+    patch: { tags: [Newsletter and site], summary: 'offers (offers edit), menu-feature (categories edit) home (offers edit; only heroSlides, movements, feed, about and aboutText, each sent whole) or pages (offers edit; one key per page, each sent whole), merged one level deep; GET reads it', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
   /admin/activity:
     get: { tags: [Newsletter and site], summary: 'The activity log (activity view); POST records a line signed with who is signed in', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
   /admin/outbox/{id}/retry:

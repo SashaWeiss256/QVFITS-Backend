@@ -1,5 +1,6 @@
 import prisma from '../../utils/db.mjs';
 import { AppError } from '../../utils/AppError.js';
+import { shopChanged } from '../../utils/sockets.js';
 
 const ATTEMPTS = 5;
 
@@ -37,7 +38,11 @@ const changeStock = async (productId, findVariant, next) => {
                 arrayFilters: [{ 'v.id': variant.id }],
             }],
         });
-        if (result.nModified === 1) return { product, variant, from: variant.stock, to };
+        if (result.nModified === 1) {
+            // Every open storefront reads the new counts (sold out, back in stock).
+            shopChanged('catalog');
+            return { product, variant, from: variant.stock, to };
+        }
     }
     throw new AppError('Stock changed while saving. Please try again.', 409);
 };
@@ -88,6 +93,7 @@ const shiftStock = async (productId, colorId, size, delta) => {
     });
     const doc = result.value;
     if (!doc) return null;
+    shopChanged('catalog');
     const to = doc.variants.find((v) => v.colorId === colorId && v.size === size).stock;
     return { product: { id: doc._id, name: doc.name }, from: to - delta, to };
 };

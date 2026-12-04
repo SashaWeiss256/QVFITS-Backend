@@ -1,7 +1,7 @@
 import prisma from '../../utils/db.mjs';
 import { env } from '../../env.mjs';
 import { AppError } from '../../utils/AppError.js';
-import { loadCatalog, views } from '../catalog/views.mjs';
+import { loadCatalog, shopViews } from '../catalog/views.mjs';
 import { queueEmail } from '../notify/outbox.mjs';
 import { unsubscribeLink } from './subscribers.mjs';
 
@@ -31,7 +31,7 @@ const cardImage = (photo) => {
 /** The campaign's pieces as email cards: live ones only, in the order picked. */
 const productCards = async (ids) => {
     if (!ids.length) return [];
-    const live = views(await loadCatalog()).filter((p) => p.status === 'active');
+    const live = shopViews(await loadCatalog()).filter((p) => p.status === 'active');
     return ids.map((id) => live.find((p) => p.id === id)).filter(Boolean)
         .map((p) => ({ name: p.name, price: salePrice(p), url: `/product/${p.slug}`, image: cardImage(p.photos[0]) }));
 };
