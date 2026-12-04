@@ -1,12 +1,12 @@
 import prisma from '../../utils/db.mjs';
 import { AppError } from '../../utils/AppError.js';
 import { newOrderRef, newRowId, phoneDigits } from '../../utils/ids.mjs';
-import { listKits, loadCatalog, views } from '../catalog/views.mjs';
+import { listKits, loadCatalog, shopViews, views } from '../catalog/views.mjs';
 import { returnStock, takeStock, unitsLeft } from '../catalog/stock.mjs';
 import { notifyCustomer, queueEmail } from '../notify/outbox.mjs';
 import { feeFor, placeIn, readSettings } from '../shop/settings.mjs';
 import { applyDiscount } from './discounts.mjs';
-import { toAdmins } from '../../utils/sockets.js';
+import { orderChanged, toAdmins } from '../../utils/sockets.js';
 import { orderSummary } from '../emails/orderSummary.mjs';
 import { salesInbox } from '../emails/routing.mjs';
 // Each uses the other only when called, so the cycle is safe.
@@ -74,9 +74,11 @@ const kitSavingOf = (priced, kits) => {
  * one place so what is shown is what is charged. Pieces no longer sold drop out.
  * `where` is the area's id, or { region, zoneRegion, fulfilment, collectionPoint };
  * `strict` (placing an order) refuses a region or point that isn't chosen or offered.
+ * `shop` (the website) prices only what the shop shows: a colour the admin hid drops
+ * out like a piece no longer sold. Staff recording a sale may still sell it.
  * @param {{ productId: string, size: string, color: string, qty: number, kitId?: string }[]} lines
  */
-export const quote = async (lines, where, code, who, { strict = false } = {}) => {
+export const quote = async (lines, where, code, who, { strict = false, shop = true } = {}) => {
     const choice = typeof where === 'string' ? { region: where } : where;
     const [catalog, settings, zone] = await Promise.all([
         loadCatalog(),
@@ -85,12 +87,12 @@ export const quote = async (lines, where, code, who, { strict = false } = {}) =>
     ]);
     if (!zone) throw new AppError('Pick where we should deliver.', 422, { details: { fieldErrors: { region: ['Pick where we should deliver.'] } } });
     const place = placeIn(zone, choice, { strict });
-    const all = views(catalog);
+    const all = shop ? shopViews(catalog) : views(catalog);
     const live = all.filter((p) => p.status === 'active' && p.type !== 'kit');
 
     const priced = lines.flatMap((line) => {
         const p = live.find((x) => x.id === line.productId);
-        if (!p) return [];
+        if (!p || !p.colors.includes(line.color)) return [];
         return [{ ...line, kitId: line.kitId ?? null, name: p.name, price: salePrice(p), colorId: colorIdFor(p, line.color) }];
     });
 
@@ -184,7 +186,7 @@ export const restockOrder = async (order, by) => {
 export const placeOrder = async (input, { customer = null, source = 'web', by = 'Checkout' } = {}) => {
     if (!input.lines.length) throw new AppError('Your bag is empty.', 422);
     const who = { customerId: customer?.id, phone: input.phone };
-    const priced = await quote(input.lines, input, input.discountCode, who, { strict: true });
+    const priced = await quote(input.lines, input, input.discountCode, who, { strict: true, shop: source === 'web' });
     if (priced.lines.length !== input.lines.length) throw new AppError('A piece in your bag is no longer sold. Remove it to carry on.', 409);
     // A collection (a point, or the showroom area) needs no address; a delivery does.
     const { area, point, collect } = priced.place;
@@ -307,6 +309,9 @@ export const applyPaid = async (order, { full, method, reference = '' }, by) => 
         await notifyCustomer(updated, 'paid');
         // An order paid online tells the team now; one already told when placed is skipped.
         await tellTeam(updated, await readSettings());
+    } else {
+        // Part paid, or paid on an order already moving: no email, but the screens still refresh.
+        orderChanged(updated);
     }
     return updated;
 };

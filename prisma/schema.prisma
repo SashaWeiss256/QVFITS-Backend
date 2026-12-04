@@ -91,6 +91,15 @@ type Variant {
   stock   Int
 }
 
+/// One Instagram post of a piece: an uploaded still and the link to the post (no Instagram API).
+type InstagramPost {
+  id      String
+  photo   Photo?
+  postUrl String
+  /// Whose post it is, e.g. "@sasha.moves".
+  handle  String?
+}
+
 type Seo {
   title       String @default("")
   description String @default("")
@@ -156,13 +165,13 @@ model Size {
 }
 
 model Product {
-  id               String    @id @map("_id")
-  slug             String    @unique
+  id               String          @id @map("_id")
+  slug             String          @unique
   /// Set once the piece has been live, so its address never changes after that.
-  slugLocked       Boolean   @default(false)
+  slugLocked       Boolean         @default(false)
   name             String
   status           String
-  categoryId       String    @default("")
+  categoryId       String          @default("")
   price            Int
   compareAtPrice   Int?
   salePercent      Int?
@@ -172,7 +181,7 @@ model Product {
   pinnedBestseller Boolean
   colorIds         String[]
   termIds          String[]
-  blurb            String    @default("")
+  blurb            String          @default("")
   details          String[]
   fit              String?
   fitNote          String?
@@ -180,9 +189,13 @@ model Product {
   care             String?
   variants         Variant[]
   photos           Photo[]
+  /// Per colour id: { ownCard, hidden }. ownCard lists the colour as its own shop card; hidden keeps it off the shop.
+  colorSettings    Json?
+  /// Seen on Instagram: posts of the piece being worn, shown under it on its page.
+  instagram        InstagramPost[]
   seo              Seo
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 }
 
 /// Every change to one size of one colour, with who made it and why.

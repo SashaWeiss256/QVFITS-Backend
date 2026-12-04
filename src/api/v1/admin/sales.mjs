@@ -17,6 +17,7 @@ import {
 import { createReturn, refundDue, toReturn, updateReturnStatus } from '../../../services/sales/returns.mjs';
 import { checkoutSchema, returnInput } from '../checkout/schemas.mjs';
 import { checkTransaction } from '../../../services/payments/payments.mjs';
+import { toAdmins } from '../../../utils/sockets.js';
 
 /**
  * Orders, returns, money, the outbox and customers for the admin. Moving
@@ -94,7 +95,10 @@ router.post('/orders/:id/payments', requirePermission('orders', 'payment'), vali
 router.post('/orders/:id/notes', requirePermission('orders', 'edit'), validate(z.object({ text: z.string().trim().min(1, 'Write the note first.').max(1000) })), async (req, res) => {
     const order = await findOrder(req.params.id);
     const note = { id: `note_${crypto.randomBytes(5).toString('hex')}`, text: req.body.text, by: req.admin.name, at: new Date() };
-    res.json({ data: toOrder(await prisma.order.update({ where: { id: order.id }, data: { notes: { push: note } } })) });
+    const updated = await prisma.order.update({ where: { id: order.id }, data: { notes: { push: note } } });
+    // Notes are staff-only, so only the other staff screens refresh.
+    toAdmins('order:updated', { id: order.id, ref: order.ref, status: order.status });
+    res.json({ data: toOrder(updated) });
 });
 
 /**
@@ -171,6 +175,7 @@ router.get('/transactions', canSeeMoney, async (req, res) => {
 router.post('/transactions', requirePermission('orders', 'payment'), validate(transaction.partial().required({ orderId: true, type: true, method: true, amount: true })), async (req, res) => {
     const order = await findOrder(req.body.orderId);
     const row = await recordTransaction({ status: 'succeeded', reference: '', ...req.body, orderRef: order.ref });
+    toAdmins('order:updated', { id: order.id, ref: order.ref, status: order.status });
     res.status(201).json({ data: row });
 });
 
@@ -182,13 +187,16 @@ router.post('/transactions/:reference/check', requirePermission('orders', 'payme
 router.patch('/transactions/:id', requirePermission('orders', 'payment'), validate(transaction.omit({ orderId: true }).partial()), async (req, res) => {
     const row = await prisma.transaction.findUnique({ where: { id: req.params.id } });
     if (!row) throw new AppError('That transaction no longer exists.', 404);
-    res.json({ data: await prisma.transaction.update({ where: { id: row.id }, data: req.body }) });
+    const updated = await prisma.transaction.update({ where: { id: row.id }, data: req.body });
+    toAdmins('order:updated', { id: row.orderId, ref: row.orderRef });
+    res.json({ data: updated });
 });
 
 router.delete('/transactions/:id', requirePermission('orders', 'delete'), async (req, res) => {
     const row = await prisma.transaction.findUnique({ where: { id: req.params.id } });
     if (!row) throw new AppError('That transaction no longer exists.', 404);
     await prisma.transaction.delete({ where: { id: row.id } });
+    toAdmins('order:updated', { id: row.orderId, ref: row.orderRef });
     res.status(204).end();
 });
 

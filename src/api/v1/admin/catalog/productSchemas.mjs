@@ -25,6 +25,20 @@ const variant = z.object({
     stock: int(),
 });
 
+// A post or reel on Instagram; anything else would put a stranger's link on the product page.
+const INSTAGRAM_POST = /^https?:\/\/(www\.)?instagram\.com\/(p|reel|tv)\/[\w-]+/i;
+const instagramPost = z.object({
+    id: z.string().min(1).max(60),
+    photo: photo.nullable(),
+    // Empty while the admin is still filling it in; the shop only shows posts with a photo and a real link.
+    postUrl: z.string().trim().max(300).refine((u) => u === '' || INSTAGRAM_POST.test(u), 'Paste the link to an Instagram post or reel.'),
+    handle: z.string().trim().max(40).nullish(),
+});
+
+/** Per colour id: its own card in the shop, or hidden from it while the rest of the piece stays live. */
+const colorSettings = z.record(z.string().max(80), z.object({ ownCard: z.boolean().optional(), hidden: z.boolean().optional() }))
+    .refine((s) => Object.keys(s).length <= 40, 'Too many colours.');
+
 /**
  * The fields a product form may send. View fields (category, stock, badge…)
  * are dropped by zod; the id, address and dates belong to the server.
@@ -51,6 +65,8 @@ export const productFields = z.object({
     care: z.string().max(500).nullish(),
     variants: z.array(variant).max(400).refine((vs) => new Set(vs.map((v) => v.id)).size === vs.length, 'Two variants share an id.'),
     photos: z.array(photo).max(12, 'Up to 12 photos'),
+    colorSettings,
+    instagram: z.array(instagramPost).max(6, 'Up to 6 Instagram posts'),
     seo: z.object({ title: z.string().max(120), description: z.string().max(300) }),
 });
 

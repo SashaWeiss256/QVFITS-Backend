@@ -85,6 +85,33 @@ export const views = (catalog) => {
     return catalog.products.map((r) => toView(r, ctx));
 };
 
+/**
+ * A product as the shop may show it: colours the admin hid (colorSettings)
+ * are taken off with their variants, photos and share of the stock, so they
+ * can't be seen or bought, while the rest of the piece stays live.
+ */
+export const visibleProduct = (p) => {
+    const hidden = new Set(Object.entries(p.colorSettings ?? {}).filter(([, s]) => s?.hidden).map(([id]) => id));
+    if (!hidden.size) return p;
+    const keep = p.colorIds.map((id, i) => ({ id, name: p.colors[i] })).filter((c) => !hidden.has(c.id));
+    const variants = p.variants.filter((v) => !hidden.has(v.colorId));
+    const stock = Object.fromEntries(Object.keys(p.stock).map((size) => [size, variants.filter((v) => v.size === size).reduce((n, v) => n + v.stock, 0)]));
+    return {
+        ...p,
+        colorIds: keep.map((c) => c.id),
+        colors: keep.map((c) => c.name),
+        variants,
+        stock,
+        photos: p.photos.filter((ph) => !ph.colorId || !hidden.has(ph.colorId)),
+    };
+};
+
+/** The storefront's views: hidden colours off, and a piece whose every colour is hidden off too. */
+export const shopViews = (catalog) => views(catalog).flatMap((p) => {
+    const shown = visibleProduct(p);
+    return p.colorIds.length && !shown.colorIds.length ? [] : [shown];
+});
+
 /* Storefront */
 
 const iso = (d) => (d instanceof Date ? d.toISOString() : String(d));

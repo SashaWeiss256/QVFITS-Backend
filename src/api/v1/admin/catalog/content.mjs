@@ -6,11 +6,14 @@ import prisma from '../../../../utils/db.mjs';
 import { AppError } from '../../../../utils/AppError.js';
 import { requireAdmin, requirePermission } from '../../../../middleware/adminAuth.mjs';
 import validate from '../../../../middleware/validate.mjs';
+import { announcesShopChange } from '../../../../utils/sockets.js';
 import { readDocument } from '../../../../services/catalog/views.mjs';
 
 /** Reviews (written or approved by staff) and the size chart. */
 const router = express.Router();
 router.use(requireAdmin);
+// Approved reviews and the size chart show on the storefront; open ones read them again.
+router.use(announcesShopChange('catalog'));
 
 /* Reviews: a shopper's review waits as pending until staff approve it. */
 
