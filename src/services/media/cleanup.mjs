@@ -20,13 +20,13 @@ const listUploads = async () => {
 
 /**
  * Every photo id and address the shop still uses, found by reading the whole
- * of each place a photo can be kept: products (including copies sharing a
- * photo), category and term pictures, the offers, the Shop menu tile and the
+ * of each place a photo can be kept: products (their photos and Seen on
+ * Instagram stills, including copies sharing a photo), category and term pictures, the offers, the Shop menu tile and the
  * home page (its photos and reel clips).
  */
 const usedReferences = async () => {
     const [products, categories, terms, documents] = await Promise.all([
-        prisma.product.findMany({ select: { photos: true } }),
+        prisma.product.findMany({ select: { photos: true, instagram: true } }),
         prisma.category.findMany({ select: { image: true } }),
         prisma.term.findMany({ select: { image: true } }),
         prisma.shopDocument.findMany({ select: { data: true } }),
