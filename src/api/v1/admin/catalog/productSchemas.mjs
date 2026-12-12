@@ -35,9 +35,16 @@ const instagramPost = z.object({
     handle: z.string().trim().max(40).nullish(),
 });
 
-/** Per colour id: its own card in the shop, or hidden from it while the rest of the piece stays live. */
+/**
+ * Per colour id: its own card in the shop, or hidden from it while the rest of the piece stays live.
+ * A product saved before colour settings existed reads back `null`, and the form sends that back
+ * whole; `null` means "none", so it is dropped (left as stored) rather than refused. Prisma can't
+ * write a plain null to a Json field anyway.
+ */
 const colorSettings = z.record(z.string().max(80), z.object({ ownCard: z.boolean().optional(), hidden: z.boolean().optional() }))
-    .refine((s) => Object.keys(s).length <= 40, 'Too many colours.');
+    .refine((s) => Object.keys(s).length <= 40, 'Too many colours.')
+    .nullable()
+    .transform((s) => s ?? undefined);
 
 /**
  * The fields a product form may send. View fields (category, stock, badge…)
