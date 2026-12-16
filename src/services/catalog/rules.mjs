@@ -43,9 +43,10 @@ export const kitHolding = (id, { liveOnly = false } = {}) =>
     });
 
 /** Refuse ids for colours, categories or terms that don't exist, so a typo can't hide a product. */
-export const assertReferences = async ({ categoryId, colorIds, termIds, variants }) => {
+export const assertReferences = async ({ categoryId, categoryIds, colorIds, termIds, variants }) => {
     const checks = [];
-    if (categoryId) checks.push(prisma.category.count({ where: { id: categoryId } }).then((n) => !n && 'category'));
+    const categories = [...new Set([categoryId, ...(categoryIds ?? [])])].filter(Boolean);
+    if (categories.length) checks.push(prisma.category.count({ where: { id: { in: categories } } }).then((n) => n !== categories.length && 'category'));
     const colors = [...new Set([...(colorIds ?? []), ...(variants ?? []).map((v) => v.colorId)])];
     if (colors.length) checks.push(prisma.color.count({ where: { id: { in: colors } } }).then((n) => n !== colors.length && 'colour'));
     if (termIds?.length) checks.push(prisma.term.count({ where: { id: { in: termIds } } }).then((n) => n !== new Set(termIds).size && 'tag'));

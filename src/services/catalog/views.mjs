@@ -1,6 +1,7 @@
 import prisma from '../../utils/db.mjs';
 import { readSettings } from '../shop/settings.mjs';
 import { matchesSearch } from './search.mjs';
+import { categoriesOf } from './categories.mjs';
 
 /**
  * The catalogue as the shop and the admin read it, ported from the client's
@@ -75,6 +76,9 @@ export const toView = (r, ctx) => {
         badge: isBestseller ? 'Bestseller' : r.isNew ? 'New' : null,
         category: r.type === 'kit' ? 'Kit' : category?.name ?? 'Uncategorised',
         categorySlug: category?.slug ?? '',
+        // Every category it sits in, main first, and their names for search.
+        categoryIds: categoriesOf(r),
+        categoryNames: categoriesOf(r).map((id) => ctx.categories.get(id)?.name).filter(Boolean),
         colors: r.colorIds.map((id) => ctx.colors.get(id)?.name).filter(Boolean),
         stock,
     };
@@ -124,7 +128,7 @@ const salePrice = (p) => (p.salePercent ? Math.round(p.price * (1 - p.salePercen
 const matches = (p, f) => {
     const q = f.q?.trim();
     return (
-        (!f.categoryId || p.categoryId === f.categoryId)
+        (!f.categoryId || p.categoryIds.includes(f.categoryId))
         && (!f.size || (p.stock[f.size] ?? 0) > 0)
         && (!f.color || p.colors.includes(f.color))
         && (!f.term || f.term.split(',').some((t) => p.termIds.includes(t)))
@@ -132,7 +136,7 @@ const matches = (p, f) => {
         && (!f.sale || Boolean(p.salePercent))
         && (!f.inStock || Object.values(p.stock).some((n) => n > 0))
         && (!f.maxPrice || salePrice(p) <= f.maxPrice)
-        && (!q || matchesSearch([p.name, p.category, p.blurb, p.fabric, ...p.colors, ...(p.details ?? [])].join(' '), q))
+        && (!q || matchesSearch([p.name, p.category, ...p.categoryNames, p.blurb, p.fabric, ...p.colors, ...(p.details ?? [])].join(' '), q))
     );
 };
 

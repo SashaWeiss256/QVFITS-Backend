@@ -5,6 +5,7 @@ import customizeApp from './app.mjs';
 import { setupSocketIO } from './utils/sockets.js';
 import { ensureSystemRoles } from './utils/permissions.mjs';
 import { ensurePaymentMethods } from './services/shop/paymentMethods.mjs';
+import { ensureCategoryLists } from './services/catalog/categories.mjs';
 import { connectRedis } from './utils/redis.mjs';
 import { startScheduler } from './jobs/scheduler.mjs';
 import { startEmailWorker } from './services/emails/queue.mjs';
@@ -33,6 +34,8 @@ app.start = async () => {
     await ensureSystemRoles();
     // Checkout's ways to pay (MTN, Airtel, card, WhatsApp) must exist for the admin to switch on.
     await ensurePaymentMethods();
+    // A piece can sit in several categories; products saved before that get their list.
+    await ensureCategoryLists();
 
 
 

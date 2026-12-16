@@ -171,7 +171,10 @@ model Product {
   slugLocked       Boolean         @default(false)
   name             String
   status           String
+  /// The main category: it names the piece on its card and in its breadcrumb. Always first in categoryIds.
   categoryId       String          @default("")
+  /// Every category the piece sits in (a set in both Sets and Gym), the main one first. Empty for a kit.
+  categoryIds      String[]
   price            Int
   compareAtPrice   Int?
   salePercent      Int?

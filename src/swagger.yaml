@@ -368,7 +368,7 @@ paths:
       tags: [Catalog]
       summary: Live pieces, filtered and sorted (kits are listed separately); colours the admin hid (colorSettings) are left off
       parameters:
-        - { name: categoryId, in: query, schema: { type: string } }
+        - { name: categoryId, in: query, description: Pieces in this category, as their main one or another, schema: { type: string } }
         - { name: size, in: query, schema: { type: string } }
         - { name: color, in: query, schema: { type: string }, description: 'Colour name' }
         - { name: term, in: query, schema: { type: string }, description: 'Term ids, comma separated' }
@@ -408,7 +408,7 @@ paths:
     post:
       tags: [Admin catalog]
       summary: Add a product (products edit). The address and id come from the name.
-      description: Publishing needs a name, a price, a photo, a category and stock (a kit needs two live pieces). A photo url must be https (uploaded first).
+      description: Publishing needs a name, a price, a photo, a category and stock (a kit needs two live pieces). A photo url must be https (uploaded first). A piece can sit in several categories: categoryIds lists them, and categoryId is the main one (it names the piece on its card); a form that sends only categoryId changes the main one and keeps the rest.
       security: [{ adminBearer: [] }]
       responses: { '201': { description: Created }, '422': { $ref: '#/components/responses/Error' } }
   /admin/catalog/products/{id}:
@@ -424,13 +424,13 @@ paths:
   /admin/catalog/products/preview/{slug}:
     get: { tags: [Admin catalog], summary: 'A product by address, whatever its status', security: [{ adminBearer: [] }], parameters: [{ name: slug, in: path, required: true, schema: { type: string } }], responses: { '200': { description: OK } } }
   /admin/catalog/products/bulk-update:
-    post: { tags: [Admin catalog], summary: 'One change to many: status, isNew, pinnedBestseller, salePercent, categoryId', security: [{ adminBearer: [] }], responses: { '200': { description: How many changed } } }
+    post: { tags: [Admin catalog], summary: 'One change to many: status, isNew, pinnedBestseller, salePercent, categoryId (the main category), addCategoryId, removeCategoryId', security: [{ adminBearer: [] }], responses: { '200': { description: How many changed } } }
   /admin/catalog/products/bulk-delete:
     post: { tags: [Admin catalog], summary: Delete many, security: [{ adminBearer: [] }], responses: { '200': { description: How many deleted } } }
   /admin/catalog/products/{id}/duplicate:
     post: { tags: [Admin catalog], summary: 'A draft copy with stock at zero', security: [{ adminBearer: [] }], parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { '201': { description: Created } } }
   /admin/catalog/products/reassign-category:
-    post: { tags: [Admin catalog], summary: 'Move every product from one category to another { from, to }', security: [{ adminBearer: [] }], responses: { '200': { description: How many moved } } }
+    post: { tags: [Admin catalog], summary: 'Move every product from one category to another { from, to }; a piece in several keeps its others', security: [{ adminBearer: [] }], responses: { '200': { description: How many moved } } }
   /admin/catalog/products/{id}/variants/{variantId}/stock:
     put:
       tags: [Admin catalog]

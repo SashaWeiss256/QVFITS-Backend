@@ -78,7 +78,7 @@ table({
         return existing ? { ...data, ...slug } : { parentId: null, active: true, description: '', image: null, inHeader: false, ...data, ...slug };
     },
     beforeRemove: async (c) => {
-        inUse(await prisma.product.count({ where: { categoryId: c.id } }), 'category');
+        inUse(await prisma.product.count({ where: { OR: [{ categoryId: c.id }, { categoryIds: { has: c.id } }] } }), 'category');
         await inLinks('categories', c);
     },
 });
