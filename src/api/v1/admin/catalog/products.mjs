@@ -9,6 +9,7 @@ import { productSlugify, firstFree } from '../../../../services/catalog/slugs.mj
 import { toView, viewContext, loadCatalog, views } from '../../../../services/catalog/views.mjs';
 import { recordMovement, setVariantStock } from '../../../../services/catalog/stock.mjs';
 import { assertPublishable, assertReferences, assertSetUp, kitHolding } from '../../../../services/catalog/rules.mjs';
+import { categoriesOf, categoryFields } from '../../../../services/catalog/categories.mjs';
 import { bulkPatchSchema, idsSchema, productCreateSchema, productPatchSchema, reassignSchema, stockSchema } from './productSchemas.mjs';
 
 /**
@@ -72,8 +73,9 @@ router.get('/:id', view, async (req, res) => {
 /* Writes */
 
 router.post('/', edit, validate(productCreateSchema), async (req, res) => {
-    const data = req.body;
-    const type = data.type ?? 'piece';
+    const type = req.body.type ?? 'piece';
+    // A kit sits in no category of its own; a piece's main category leads its list.
+    const data = { ...req.body, ...(type === 'kit' ? { categoryId: '', categoryIds: [] } : categoryFields(req.body)) };
     await assertSetUp();
     await assertReferences(data);
     await assertPublishable({ ...data, type });
@@ -90,6 +92,7 @@ router.post('/', edit, validate(productCreateSchema), async (req, res) => {
             status,
             type,
             categoryId: data.categoryId ?? '',
+            categoryIds: data.categoryIds ?? [],
             // A draft can be saved before it has a price; publishing still needs one.
             price: data.price ?? 0,
             kitItems: type === 'kit' ? data.kitItems ?? [] : [],
@@ -122,6 +125,9 @@ router.patch('/:id', edit, validate(productPatchSchema), async (req, res) => {
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
         const before = await find(req.params.id);
         const clean = { ...patch };
+        if ((clean.type ?? before.type) === 'kit') {
+            if (clean.type === 'kit' || clean.categoryId !== undefined || clean.categoryIds !== undefined) Object.assign(clean, { categoryId: '', categoryIds: [] });
+        } else Object.assign(clean, categoryFields(clean, before));
 
         // The address follows the name while the piece is a draft that was never live; after that it is frozen, so a shared link never breaks.
         const everLive = before.status === 'active' || before.slugLocked || clean.status === 'active';
@@ -168,14 +174,23 @@ router.delete('/:id', remove, async (req, res) => {
 
 /** One change applied to many products: publish, archive, labels, sale, category. */
 router.post('/bulk-update', edit, validate(bulkPatchSchema), async (req, res) => {
-    const { ids, patch } = req.body;
+    const { ids, patch: { addCategoryId, removeCategoryId, ...patch } } = req.body;
     const rows = await prisma.product.findMany({ where: { id: { in: ids } } });
-    if (patch.categoryId) await assertReferences({ categoryId: patch.categoryId });
+    const categoryIds = [patch.categoryId, addCategoryId].filter(Boolean);
+    if (categoryIds.length) await assertReferences({ categoryIds });
+    // Each piece's own list changes, so category changes are written one product at a time. Kits have no category.
+    const touchesCategories = patch.categoryId !== undefined || addCategoryId || removeCategoryId;
+    const categoriesFor = (row) => {
+        let ids = categoriesOf(row);
+        if (addCategoryId && !ids.includes(addCategoryId)) ids = [...ids, addCategoryId];
+        if (removeCategoryId) ids = ids.filter((id) => id !== removeCategoryId);
+        return categoryFields({ categoryIds: ids, ...(patch.categoryId !== undefined ? { categoryId: patch.categoryId } : {}) }, row);
+    };
 
     // Publishing several at once runs the same checks as one at a time, and names the first that fails.
     for (const row of rows) {
         try {
-            await assertPublishable({ ...row, ...patch });
+            await assertPublishable({ ...row, ...patch, ...(touchesCategories && row.type !== 'kit' ? categoriesFor(row) : {}) });
         } catch (e) {
             throw new AppError(`${row.name}: ${e.message}`, 422);
         }
@@ -184,11 +199,15 @@ router.post('/bulk-update', edit, validate(bulkPatchSchema), async (req, res) =>
             if (kit) throw new AppError(`${row.name} is in the kit ${kit.name}. Take it out of the kit, or unpublish the kit first.`, 409);
         }
     }
-    const { count } = await prisma.product.updateMany({
-        where: { id: { in: rows.map((r) => r.id) } },
-        data: { ...patch, ...(patch.status === 'active' ? { slugLocked: true } : {}) },
-    });
-    res.json({ data: count });
+    const data = { ...patch, ...(patch.status === 'active' ? { slugLocked: true } : {}) };
+    delete data.categoryId;
+    if (Object.keys(data).length) await prisma.product.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data });
+    if (touchesCategories) {
+        for (const row of rows.filter((r) => r.type !== 'kit')) {
+            await prisma.product.update({ where: { id: row.id }, data: categoriesFor(row) });
+        }
+    }
+    res.json({ data: rows.length });
 });
 
 router.post('/bulk-delete', remove, validate(idsSchema), async (req, res) => {
@@ -230,8 +249,13 @@ router.post('/reassign-category', edit, validate(reassignSchema), async (req, re
     const { from, to } = req.body;
     if (from === to) throw new AppError('Pick a different category to move them to.', 422);
     await assertReferences({ categoryId: to });
-    const { count } = await prisma.product.updateMany({ where: { categoryId: from }, data: { categoryId: to } });
-    res.json({ data: count });
+    // Each piece in it swaps that category for the new one, keeping its others; the main one stays main.
+    const rows = await prisma.product.findMany({ where: { OR: [{ categoryId: from }, { categoryIds: { has: from } }] } });
+    for (const row of rows) {
+        const ids = categoriesOf(row).map((id) => (id === from ? to : id));
+        await prisma.product.update({ where: { id: row.id }, data: categoryFields({ categoryId: ids[0], categoryIds: ids }) });
+    }
+    res.json({ data: rows.length });
 });
 
 /** One size's stock, with the reason in the stock log. */

@@ -1,5 +1,6 @@
 import prisma from '../../utils/db.mjs';
 import { phoneDigits } from '../../utils/ids.mjs';
+import { categoriesOf } from '../catalog/categories.mjs';
 
 // A cancelled or refunded order hands its code's use back.
 const RELEASED = ['cancelled', 'refunded'];
@@ -38,7 +39,7 @@ const NONE = { discount: null, amount: 0, freeShipping: false };
  * Ported from the client's discountsApi; codes ignore case.
  * @param {string|undefined} code
  * @param {{ productId: string, price: number, qty: number }[]} lines - priced at what the shopper pays
- * @param {{ id: string, price: number, categoryId: string }[]} products
+ * @param {{ id: string, price: number, categoryId: string, categoryIds?: string[] }[]} products
  * @param {{ customerId?: string, phone?: string }} [who]
  */
 export const applyDiscount = async (code, lines, products, who) => {
@@ -64,7 +65,8 @@ export const applyDiscount = async (code, lines, products, who) => {
         if (d.onSaleItems === false && onSale(l)) return false;
         if (d.appliesTo.scope === 'all') return true;
         if (d.appliesTo.scope === 'products') return d.appliesTo.ids.includes(l.productId);
-        return Boolean(productOf(l) && d.appliesTo.ids.includes(productOf(l).categoryId));
+        // A piece in several categories is covered when any of them is.
+        return Boolean(productOf(l) && categoriesOf(productOf(l)).some((id) => d.appliesTo.ids.includes(id)));
     });
     if (!covered.length) {
         return fail(d.onSaleItems === false && lines.some(onSale) ? "That code doesn't work on pieces already on sale." : 'That code does not cover anything in your bag.');

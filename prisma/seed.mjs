@@ -33,6 +33,7 @@ const product = (p) => ({
     name: p.name,
     status: p.status,
     categoryId: p.categoryId ?? '',
+    categoryIds: p.categoryIds ?? (p.categoryId ? [p.categoryId] : []),
     price: p.price,
     compareAtPrice: p.compareAtPrice ?? null,
     salePercent: p.salePercent ?? null,

@@ -55,6 +55,8 @@ export const productFields = z.object({
     name: z.string().trim().min(1, 'Enter a name').max(120),
     status: z.enum(['draft', 'active', 'archived']),
     categoryId: z.string().max(80),
+    // Every category the piece sits in, main first; an older form sends only categoryId.
+    categoryIds: z.array(z.string().max(80)).max(20, 'Up to 20 categories'),
     price: int(),
     compareAtPrice: int().nullish(),
     salePercent: int(1).max(90, 'A sale is at most 90% off').nullish(),
@@ -82,10 +84,14 @@ export const productCreateSchema = productFields.partial().required({ name: true
 // `updatedAt` is what the form was opened with, so a save can tell whether stock moved since.
 export const productPatchSchema = productFields.partial().extend({ updatedAt: z.coerce.date().optional() });
 
-/** What a bulk action may change: publish, archive, labels, sale, category. */
+/**
+ * What a bulk action may change: publish, archive, labels, sale, main category,
+ * or adding pieces to (or taking them out of) one more category.
+ */
 export const bulkPatchSchema = z.object({
     ids: z.array(z.string()).min(1).max(500),
     patch: productFields.pick({ status: true, isNew: true, pinnedBestseller: true, salePercent: true, categoryId: true }).partial()
+        .extend({ addCategoryId: z.string().min(1).max(80).optional(), removeCategoryId: z.string().min(1).max(80).optional() })
         .refine((p) => Object.keys(p).length > 0, 'Nothing to change.'),
 });
 
