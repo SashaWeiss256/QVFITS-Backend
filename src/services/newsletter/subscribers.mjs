@@ -4,21 +4,18 @@ import prisma from '../../utils/db.mjs';
 import { env } from '../../env.mjs';
 import { AppError } from '../../utils/AppError.js';
 import { newRowId, normalEmail } from '../../utils/ids.mjs';
-import { hashToken, randomToken } from '../../utils/tokens.mjs';
+import { hashToken } from '../../utils/tokens.mjs';
 import { queueEmail } from '../notify/outbox.mjs';
 import { readDocument } from '../shop/documents.mjs';
 import { usesOf } from '../sales/discounts.mjs';
 
 /**
- * The newsletter list with double opt-in, ported from the client's
- * subscribersApi: signing up stores the address as pending with the words
- * agreed to; the emailed link confirms it; the welcome email (with its code)
- * goes once per address, ever. Unsubscribing keeps the record so the address
+ * The newsletter list, ported from the client's subscribersApi: signing up
+ * puts the address on the list at once, with the words agreed to kept as the
+ * record of consent; the welcome email (with its code) goes once per address,
+ * ever. Unsubscribing keeps the record so the address
  * is never mailed again; erasing deletes it, for a privacy request.
  */
-
-// Asking again within a minute doesn't send another confirmation email.
-const COOLDOWN_MS = 60 * 1000;
 
 /** A subscriber as the admin sees them: never a token. */
 export const toSubscriber = ({ confirmTokenHash: _t, ...s }) => s;
@@ -38,63 +35,17 @@ const fromUnsubscribeToken = (token) => {
     return ok ? id : null;
 };
 
-// The confirmation carries the consent words they agreed to; they only join the list once the link is opened.
-const sendConfirm = async (s) => {
-    const token = randomToken();
-    await prisma.subscriber.update({ where: { id: s.id }, data: { confirmTokenHash: hashToken(token) } });
-    const link = `/newsletter/confirm?token=${token}`;
-    await queueEmail({
-        to: s.email,
-        kind: 'newsletter-confirm',
-        subject: 'Confirm your QVFITS newsletter',
-        body: `Tap to confirm you want news of drops and offers from QVFITS.\n\n${s.consentText}`,
-        link,
-    });
-    return link;
-};
-
 /**
- * Sign up from the footer, the home page, checkout or the account. Already
- * subscribed: nothing changes. Pending: the link is sent again, at most once
- * a minute. Unsubscribed before: they can opt back in.
- * @returns {{ status: 'subscribed'|'pending', email: string, devLink?: string }}
+ * On the list from now: subscribed, and the welcome email (with its code) sent
+ * if it is switched on and this address has never had it.
  */
-export const subscribe = async (email, { source = 'footer', name = null, customerId = null } = {}) => {
-    const clean = normalEmail(email);
-    const existing = await prisma.subscriber.findUnique({ where: { email: clean } });
-    if (existing?.status === 'subscribed') return { status: 'subscribed', email: clean };
-    if (existing?.status === 'pending' && Date.now() - existing.consentedAt.getTime() < COOLDOWN_MS) return { status: 'pending', email: clean };
-
-    const { consentText } = await readDocument('newsletter');
-    const now = new Date();
-    const row = existing
-        ? await prisma.subscriber.update({
-            where: { id: existing.id },
-            data: { status: 'pending', source: existing.status === 'unsubscribed' ? 'resubscribe' : existing.source, consentText, consentedAt: now, unsubscribedAt: null },
-        })
-        : await prisma.subscriber.create({
-            data: {
-                id: newRowId('sub'), email: clean, name, customerId, status: 'pending', source, consentText, consentedAt: now,
-                confirmedAt: null, unsubscribedAt: null, confirmTokenHash: null, welcomeSentAt: null,
-            },
-        });
-    const link = await sendConfirm(row);
-    return { status: 'pending', email: clean, devLink: link };
-};
-
-/** The emailed link: pending becomes subscribed, and the welcome goes out once. */
-export const confirmSubscription = async (token) => {
-    const s = await prisma.subscriber.findFirst({ where: { confirmTokenHash: hashToken(token) } });
-    if (!s) throw new AppError("That link isn't valid any more. Sign up again and we'll send a new one.", 404);
-    if (s.status === 'unsubscribed') throw new AppError('This address unsubscribed. Sign up again to rejoin.', 410);
-    if (s.status === 'subscribed') return s;
-
+const join = async (s, data = {}) => {
     const settings = await readDocument('newsletter');
     const welcome = settings.welcome.enabled && !s.welcomeSentAt;
     const now = new Date();
     const row = await prisma.subscriber.update({
         where: { id: s.id },
-        data: { status: 'subscribed', confirmedAt: now, confirmTokenHash: null, welcomeSentAt: welcome ? now : s.welcomeSentAt },
+        data: { ...data, status: 'subscribed', confirmedAt: now, confirmTokenHash: null, welcomeSentAt: welcome ? now : s.welcomeSentAt },
     });
     if (welcome) {
         await queueEmail({
@@ -108,6 +59,56 @@ export const confirmSubscription = async (token) => {
         });
     }
     return row;
+};
+
+/**
+ * Sign up from the footer, the home page, checkout or the account. Entering an
+ * address under the consent words is the consent, so they are on the list at
+ * once, with no email to confirm. Already subscribed: nothing changes.
+ * Unsubscribed before: they rejoin.
+ * @returns {{ status: 'subscribed', email: string, already?: true }}
+ */
+export const subscribe = async (email, { source = 'footer', name = null, customerId = null } = {}) => {
+    const clean = normalEmail(email);
+    const existing = await prisma.subscriber.findUnique({ where: { email: clean } });
+    if (existing?.status === 'subscribed') return { status: 'subscribed', email: clean, already: true };
+
+    // The words they agreed to are kept with the address, as the record of their consent.
+    const { consentText } = await readDocument('newsletter');
+    const consent = { consentText, consentedAt: new Date(), unsubscribedAt: null };
+    const row = existing ?? await prisma.subscriber.create({
+        data: {
+            id: newRowId('sub'), email: clean, name, customerId, status: 'pending', source, ...consent,
+            confirmedAt: null, confirmTokenHash: null, welcomeSentAt: null,
+        },
+    });
+    await join(row, existing ? { ...consent, source: existing.status === 'unsubscribed' ? 'resubscribe' : existing.source } : {});
+    return { status: 'subscribed', email: clean };
+};
+
+/**
+ * A confirm link from before sign-ups stopped needing one, still in someone's
+ * inbox: it puts them on the list like signing up does.
+ */
+export const confirmSubscription = async (token) => {
+    const s = await prisma.subscriber.findFirst({ where: { confirmTokenHash: hashToken(token) } });
+    if (!s) throw new AppError("That link isn't valid any more. Sign up again and you'll be on the list straight away.", 404);
+    if (s.status === 'unsubscribed') throw new AppError('This address unsubscribed. Sign up again to rejoin.', 410);
+    if (s.status === 'subscribed') return s;
+    return join(s);
+};
+
+/**
+ * Sign-ups from before they stopped needing a confirm link are still waiting.
+ * They gave their consent when they signed up, so staff can put them on the
+ * list; each gets the welcome email, once, like a new sign-up.
+ * @param {string[]} ids
+ * @returns {Promise<number>} how many joined
+ */
+export const joinWaiting = async (ids) => {
+    const waiting = await prisma.subscriber.findMany({ where: { id: { in: ids }, status: 'pending' } });
+    for (const s of waiting) await join(s);
+    return waiting.length;
 };
 
 // What the welcome code is worth, as the admin's preview words it: "10% off your order".

@@ -34,7 +34,7 @@ tags:
   - name: Checkout
     description: Priced on the server. Placing an order takes its stock at once; unpaid orders give it back after the hold in Settings.
   - name: Newsletter and site
-    description: Newsletter sign-up (double opt-in, signed unsubscribe links), the contact form, Vee's questions, offers and the Shop menu tile. Emails go out through Zoho Mail via a BullMQ queue; the Outbox shows each one's status.
+    description: Newsletter sign-up (straight onto the list, consent words kept; signed unsubscribe links), the contact form, Vee's questions, offers and the Shop menu tile. Emails go out through Zoho Mail via a BullMQ queue; the Outbox shows each one's status.
   - name: Admin sales
     description: Orders, payments (payment permission), returns and refunds (refund permission), transactions, the outbox, customers, discount codes and settings.
 components:
@@ -555,9 +555,9 @@ paths:
   /newsletter/consent:
     get: { tags: [Newsletter and site], summary: 'The consent words under every sign-up form', responses: { '200': { description: OK } } }
   /newsletter/subscribe:
-    post: { tags: [Newsletter and site], summary: 'Sign up { email, source?, name? }: pending until confirmed; devLink outside production (10 per hour per address)', responses: { '200': { description: OK } } }
+    post: { tags: [Newsletter and site], summary: 'Sign up { email, source?, name? }: on the list at once, and the welcome email goes once per address (10 per hour per address)', responses: { '200': { description: OK } } }
   /newsletter/confirm:
-    post: { tags: [Newsletter and site], summary: 'Confirm { token }; the welcome email goes once per address', responses: { '200': { description: OK } } }
+    post: { tags: [Newsletter and site], summary: 'Confirm { token }: for links sent before sign-ups stopped needing one', responses: { '200': { description: OK } } }
   /newsletter/unsubscribe:
     post: { tags: [Newsletter and site], summary: 'Unsubscribe { token } from any newsletter email (signed, so it can''t be made up)', responses: { '200': { description: OK } } }
   /account/newsletter:
@@ -575,7 +575,7 @@ paths:
   /site/vee/questions:
     post: { tags: [Newsletter and site], summary: 'Log a question to Vee { text, answered }; newest 200 kept', responses: { '200': { description: OK } } }
   /admin/newsletter/subscribers:
-    get: { tags: [Newsletter and site], summary: 'The list; POST /{id}/unsubscribe, DELETE /{id} erases', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
+    get: { tags: [Newsletter and site], summary: 'The list; POST /{id}/unsubscribe, DELETE /{id} erases, POST /join { ids } puts waiting sign-ups on the list with the welcome email', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
   /admin/newsletter/settings:
     get: { tags: [Newsletter and site], summary: 'Consent words and welcome email; PATCH changes them', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
   /admin/newsletter/campaigns:

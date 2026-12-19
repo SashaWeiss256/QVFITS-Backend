@@ -1,15 +1,14 @@
 import express from 'express';
 import { z } from 'zod';
 
-import { env } from '../../../env.mjs';
 import validate from '../../../middleware/validate.mjs';
 import { optionalCustomer } from '../../../middleware/customerAuth.mjs';
 import { readDocument } from '../../../services/shop/documents.mjs';
 import { confirmSubscription, subscribe, toSubscriber, unsubscribeByToken } from '../../../services/newsletter/subscribers.mjs';
 
 /**
- * The newsletter's public side: sign up (double opt-in), the emailed confirm
- * link, and every email's unsubscribe link. Signing up is rate limited per address.
+ * The newsletter's public side: sign up (straight onto the list), confirm
+ * links from before that, and every email's unsubscribe link. Signing up is rate limited per address.
  */
 const router = express.Router();
 
@@ -26,10 +25,8 @@ router.post('/subscribe', optionalCustomer, validate(z.object({
     guard: z.object({ hp: z.string().max(200).optional(), startedAt: z.number().optional() }).optional(),
 })), async (req, res) => {
     // A filled honeypot gets the same answer as a real sign-up, and nothing is stored or sent.
-    if (req.body.guard?.hp) return res.json({ data: { status: 'pending', email: req.body.email } });
-    const { devLink, ...result } = await subscribe(req.body.email, { source: req.body.source, name: req.body.name ?? null, customerId: req.customer?.id ?? null });
-    // Outside production the confirm link comes back too, so the flow can be tried without an inbox.
-    res.json({ data: env.NODE_ENV !== 'production' && devLink ? { ...result, devLink } : result });
+    if (req.body.guard?.hp) return res.json({ data: { status: 'subscribed', email: req.body.email } });
+    res.json({ data: await subscribe(req.body.email, { source: req.body.source, name: req.body.name ?? null, customerId: req.customer?.id ?? null }) });
 });
 
 router.post('/confirm', validate(z.object({ token: z.string().min(1).max(200) })), async (req, res) => {

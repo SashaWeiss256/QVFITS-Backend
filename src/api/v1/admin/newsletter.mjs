@@ -7,7 +7,7 @@ import { newRowId } from '../../../utils/ids.mjs';
 import { requireAdmin, requirePermission } from '../../../middleware/adminAuth.mjs';
 import validate from '../../../middleware/validate.mjs';
 import { readDocument, updateDocument } from '../../../services/shop/documents.mjs';
-import { toSubscriber } from '../../../services/newsletter/subscribers.mjs';
+import { joinWaiting, toSubscriber } from '../../../services/newsletter/subscribers.mjs';
 import { assertReady, deliverCampaign } from '../../../services/newsletter/campaigns.mjs';
 
 /** The newsletter for the admin: the list, its settings, and campaigns. */
@@ -34,6 +34,11 @@ const findSubscriber = async (id) => {
 router.post('/subscribers/:id/unsubscribe', edit, async (req, res) => {
     const s = await findSubscriber(req.params.id);
     res.json({ data: toSubscriber(await prisma.subscriber.update({ where: { id: s.id }, data: { status: 'unsubscribed', unsubscribedAt: new Date() } })) });
+});
+
+// Sign-ups still waiting from before confirm links were dropped: on the list, each with the welcome email.
+router.post('/subscribers/join', edit, validate(z.object({ ids: z.array(z.string()).min(1).max(5000) })), async (req, res) => {
+    res.json({ data: await joinWaiting(req.body.ids) });
 });
 
 /** A privacy request: the address and its consent record are deleted. */

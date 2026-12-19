@@ -106,14 +106,13 @@ router.get('/newsletter', async (req, res) => {
     res.json({ data: s?.status ?? null });
 });
 
-// On sends the confirmation email (double opt-in); off unsubscribes, keeping the record.
+// On puts them on the list straight away; off unsubscribes, keeping the record.
 router.put('/newsletter', validate(z.object({ on: z.boolean() })), async (req, res) => {
     if (!req.body.on) {
         await unsubscribeEmail(req.customer.email);
         return res.json({ data: { status: 'unsubscribed' } });
     }
-    const { devLink, ...result } = await subscribe(req.customer.email, { source: 'account', name: req.customer.name, customerId: req.customer.id });
-    res.json({ data: env.NODE_ENV !== 'production' && devLink ? { ...result, devLink } : result });
+    res.json({ data: await subscribe(req.customer.email, { source: 'account', name: req.customer.name, customerId: req.customer.id }) });
 });
 
 /* Privacy (Uganda's Data Protection and Privacy Act 2019) */
