@@ -542,7 +542,7 @@ paths:
   /admin/transactions/{reference}/check:
     post: { tags: [Admin sales], summary: 'Ask Pesapal about a payment now (payment) and apply its answer: completed pays the order, failed or reversed records why. Returns { message, transaction }; 503 PAYMENTS_NOT_CONFIGURED without Pesapal keys', security: [{ adminBearer: [] }], parameters: [{ name: reference, in: path, required: true, schema: { type: string } }], responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Error' }, '502': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } } }
   /admin/outbox:
-    get: { tags: [Admin sales], summary: 'Emails the shop would send (newsletter view)', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
+    get: { tags: [Admin sales], summary: 'Emails the shop would send (newsletter view); GET /{id}/preview renders one as sent { html, text }; POST /{id}/retry sends again', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
   /admin/customers:
     get: { tags: [Admin sales], summary: 'Customers (customers view); PATCH /{id} notes and tags; DELETE /{id} closes the account, orders kept without the person', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
   /admin/discounts:

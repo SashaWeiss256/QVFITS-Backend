@@ -11,6 +11,8 @@ import { publicCustomer } from '../../../services/customers/session.mjs';
 import { eraseCustomer } from '../../../services/customers/privacy.mjs';
 import { notifyCustomer } from '../../../services/notify/outbox.mjs';
 import { retryEmail } from '../../../services/emails/queue.mjs';
+import { renderEmail } from '../../../services/emails/templates.mjs';
+import { readDocument } from '../../../services/shop/documents.mjs';
 import {
     NEXT_STATUS, cancelOrder, expireUnpaid, paidSoFar, placeOrder, recordTransaction, settlePayment, toOrder,
 } from '../../../services/sales/orders.mjs';
@@ -204,6 +206,14 @@ router.delete('/transactions/:id', requirePermission('orders', 'delete'), async 
 
 router.get('/outbox', requirePermission('newsletter', 'view'), async (req, res) => {
     res.json({ data: await prisma.outboxEmail.findMany({ orderBy: { createdAt: 'desc' }, take: 400 }) });
+});
+
+/** One email as its recipient sees it: the same layout the queue sends, with the shop's address in the footer. */
+router.get('/outbox/:id/preview', requirePermission('newsletter', 'view'), async (req, res) => {
+    const row = await prisma.outboxEmail.findUnique({ where: { id: req.params.id } }).catch(() => null);
+    if (!row) throw new AppError('That email no longer exists.', 404);
+    const { address } = await readDocument('settings');
+    res.json({ data: renderEmail(row, { address }) });
 });
 
 /** Send again an email that gave up or was held back (for example, before the mailbox was set up). */
