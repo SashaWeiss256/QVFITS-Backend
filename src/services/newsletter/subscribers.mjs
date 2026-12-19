@@ -7,6 +7,7 @@ import { newRowId, normalEmail } from '../../utils/ids.mjs';
 import { hashToken, randomToken } from '../../utils/tokens.mjs';
 import { queueEmail } from '../notify/outbox.mjs';
 import { readDocument } from '../shop/documents.mjs';
+import { usesOf } from '../sales/discounts.mjs';
 
 /**
  * The newsletter list with double opt-in, ported from the client's
@@ -110,10 +111,14 @@ export const confirmSubscription = async (token) => {
 };
 
 // What the welcome code is worth, as the admin's preview words it: "10% off your order".
+// Left out when checkout would refuse it: deleted, switched off under Discount codes,
+// not started, expired or used up. The email still goes, without the code box.
 const welcomeCode = async (code) => {
     if (!code) return null;
     const d = await prisma.discount.findUnique({ where: { code: code.toUpperCase() } });
-    if (!d) return { code };
+    const now = new Date();
+    if (!d || !d.active || (d.startsAt && d.startsAt > now) || (d.endsAt && d.endsAt < now)) return null;
+    if (d.usageLimit !== null && (await usesOf(d.code)) >= d.usageLimit) return null;
     const ugx = (n) => `UGX ${Number(n).toLocaleString('en-UG')}`;
     const off = d.type === 'percent' ? `${d.value}% off` : `${ugx(d.value)} off`;
     return { code: d.code, offer: d.minSpend ? `${off} orders over ${ugx(d.minSpend)}` : `${off} your order` };

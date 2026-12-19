@@ -11,7 +11,7 @@ const ordersWith = (code) => prisma.order.findMany({
 });
 
 /** Uses of a code, overall or by one customer (their account, else their phone). */
-const usesOf = async (code, who) => {
+export const usesOf = async (code, who) => {
     const list = await ordersWith(code);
     if (!who) return list.length;
     const phone = who.phone ? phoneDigits(who.phone) : null;
