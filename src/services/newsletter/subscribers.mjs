@@ -8,6 +8,7 @@ import { hashToken } from '../../utils/tokens.mjs';
 import { queueEmail } from '../notify/outbox.mjs';
 import { readDocument } from '../shop/documents.mjs';
 import { usesOf } from '../sales/discounts.mjs';
+import { inboxOf } from './fakeCheck.mjs';
 
 /**
  * The newsletter list, ported from the client's subscribersApi: signing up
@@ -72,9 +73,23 @@ const join = async (s, data = {}) => {
  * Unsubscribed before: they rejoin.
  * @returns {{ status: 'subscribed', email: string, already?: true }}
  */
+// Brevo said these can't be delivered to, so signing up again doesn't bring them back.
+const UNDELIVERABLE = new Set(['hard_bounce', 'invalid_email', 'blocked']);
+
+/** The subscriber an address reaches: the same address, or for Gmail any dotted version of the same inbox. */
+const findByInbox = async (clean) => {
+    const same = await prisma.subscriber.findUnique({ where: { email: clean } });
+    if (same || !/@(gmail|googlemail)\.com$/.test(clean)) return same;
+    const inbox = inboxOf(clean);
+    const gmail = await prisma.subscriber.findMany({ where: { OR: [{ email: { endsWith: '@gmail.com' } }, { email: { endsWith: '@googlemail.com' } }] } });
+    return gmail.find((s) => inboxOf(s.email) === inbox) ?? null;
+};
+
 export const subscribe = async (email, { source = 'footer', name = null, customerId = null } = {}) => {
     const clean = normalEmail(email);
-    const existing = await prisma.subscriber.findUnique({ where: { email: clean } });
+    // One Gmail inbox is one subscriber, however its address is dotted.
+    const existing = await findByInbox(clean);
+    if (existing && UNDELIVERABLE.has(existing.problem)) throw new AppError("We couldn't deliver to that address before. Check it, or use another one.", 422);
     if (existing?.status === 'subscribed') return { status: 'subscribed', email: clean, already: true };
 
     // The words they agreed to are kept with the address, as the record of their consent.
@@ -86,7 +101,8 @@ export const subscribe = async (email, { source = 'footer', name = null, custome
             confirmedAt: null, confirmTokenHash: null, welcomeSentAt: null,
         },
     });
-    await join(row, existing ? { ...consent, source: existing.status === 'unsubscribed' ? 'resubscribe' : existing.source } : {});
+    // Signing up again is a fresh yes, so an old spam complaint or unsubscribe no longer stands against them.
+    await join(row, existing ? { ...consent, problem: null, source: existing.status === 'unsubscribed' ? 'resubscribe' : existing.source } : {});
     return { status: 'subscribed', email: clean };
 };
 
@@ -113,6 +129,25 @@ export const joinWaiting = async (ids) => {
     const waiting = await prisma.subscriber.findMany({ where: { id: { in: ids }, status: 'pending' } });
     for (const s of waiting) await join(s);
     return waiting.length;
+};
+
+/**
+ * What Brevo reports back about a newsletter email: an address that bounced
+ * hard, isn't valid, was blocked, marked the email as spam, or unsubscribed
+ * from Brevo's own link. Each takes the address off the list, with the reason
+ * kept for the admin. A spam report may come as "spam" or "complaint" and is
+ * kept as "spam". A soft bounce (a full inbox) changes nothing.
+ * @returns {Promise<number>} how many subscribers it changed
+ */
+export const BREVO_STOPS = ['hard_bounce', 'invalid_email', 'blocked', 'spam', 'complaint', 'unsubscribed'];
+export const applyBrevoEvent = async ({ event, email }) => {
+    if (!BREVO_STOPS.includes(event) || !email) return 0;
+    if (event === 'complaint') event = 'spam';
+    const { count } = await prisma.subscriber.updateMany({
+        where: { email: { equals: normalEmail(email), mode: 'insensitive' } },
+        data: { status: 'unsubscribed', unsubscribedAt: new Date(), problem: event },
+    });
+    return count;
 };
 
 // What the welcome code is worth, as the admin's preview words it: "10% off your order".

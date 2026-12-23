@@ -568,6 +568,8 @@ model Subscriber {
   confirmTokenHash String?
   /// The welcome code goes once per address, ever.
   welcomeSentAt    DateTime?
+  /// What Brevo reported that took the address off the list: hard_bounce, invalid_email, blocked, spam or unsubscribed.
+  problem          String?
   createdAt        DateTime  @default(now())
 
   @@index([confirmTokenHash])

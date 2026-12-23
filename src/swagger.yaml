@@ -555,11 +555,13 @@ paths:
   /newsletter/consent:
     get: { tags: [Newsletter and site], summary: 'The consent words under every sign-up form', responses: { '200': { description: OK } } }
   /newsletter/subscribe:
-    post: { tags: [Newsletter and site], summary: 'Sign up { email, source?, name? }: on the list at once, and the welcome email goes once per address (10 per hour per address)', responses: { '200': { description: OK } } }
+    post: { tags: [Newsletter and site], summary: 'Sign up { email, source?, name?, guard? }: on the list at once; dotted Gmail addresses are refused, a Turnstile token is needed from the shop forms when TURNSTILE_SECRET is set, and a checkout sign-up needs an order just placed under the address, and the welcome email goes once per address (10 per hour per address)', responses: { '200': { description: OK } } }
   /newsletter/confirm:
     post: { tags: [Newsletter and site], summary: 'Confirm { token }: for links sent before sign-ups stopped needing one', responses: { '200': { description: OK } } }
   /newsletter/unsubscribe:
     post: { tags: [Newsletter and site], summary: 'Unsubscribe { token } from any newsletter email (signed, so it can''t be made up)', responses: { '200': { description: OK } } }
+  /newsletter/brevo-events:
+    post: { tags: [Newsletter and site], summary: "Brevo's webhook (?key=BREVO_WEBHOOK_KEY): hard_bounce, invalid_email, blocked, spam (or complaint) and unsubscribed take the address off the list", responses: { '200': { description: OK }, '404': { description: Wrong or missing key } } }
   /newsletter/unsubscribe/one-click:
     post: { tags: [Newsletter and site], summary: 'One-click unsubscribe from the mail app (RFC 8058), ?token= in the address; the List-Unsubscribe header on newsletter emails points here', parameters: [{ name: token, in: query, required: true, schema: { type: string } }], responses: { '200': { description: OK } } }
   /account/newsletter:
@@ -577,7 +579,7 @@ paths:
   /site/vee/questions:
     post: { tags: [Newsletter and site], summary: 'Log a question to Vee { text, answered }; newest 200 kept', responses: { '200': { description: OK } } }
   /admin/newsletter/subscribers:
-    get: { tags: [Newsletter and site], summary: 'The list; POST /{id}/unsubscribe, DELETE /{id} erases, POST /join { ids } puts waiting sign-ups on the list with the welcome email', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
+    get: { tags: [Newsletter and site], summary: 'The list; POST /{id}/unsubscribe, DELETE /{id} erases, POST /join { ids } puts waiting sign-ups on the list with the welcome email, POST /erase { ids } erases several; each carries flag and flagText when it looks fake or Brevo reported a problem', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
   /admin/newsletter/settings:
     get: { tags: [Newsletter and site], summary: 'Consent words and welcome email; PATCH changes them', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
   /admin/newsletter/campaigns:

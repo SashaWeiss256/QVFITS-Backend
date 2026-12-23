@@ -20,6 +20,12 @@ const envSchema = z.object({
     // matches Brevo's free plan (300 a day); 0 for a paid plan with no daily cap.
     BREVO_API_KEY: z.preprocess((v) => v || undefined, z.string().optional()),
     BREVO_API_URL: z.preprocess((v) => v || undefined, z.string().url().default("https://api.brevo.com/v3/smtp/email")),
+    // Brevo reports bounces, spam complaints and unsubscribes to /api/v1/newsletter/brevo-events?key=…;
+    // this is that key (any long random text). Without it the address isn't served.
+    BREVO_WEBHOOK_KEY: z.preprocess((v) => v || undefined, z.string().min(20).optional()),
+    // Cloudflare Turnstile, the free bot check on the newsletter form: the secret key. The client
+    // needs the matching site key (VITE_TURNSTILE_SITE_KEY). Without it the form isn't checked.
+    TURNSTILE_SECRET: z.preprocess((v) => v || undefined, z.string().optional()),
     BREVO_DAILY_LIMIT: z.preprocess((v) => (v === undefined || v === '' ? undefined : v), z.coerce.number().int().min(0).default(300)),
     // Else Zoho Mail's SMTP (blocked on DigitalOcean Droplets). Leave the user and password out too and
     // emails stay in the Outbox unsent. smtp.zoho.com for a personal account, smtppro.zoho.com for a

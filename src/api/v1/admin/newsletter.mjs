@@ -8,6 +8,7 @@ import { requireAdmin, requirePermission } from '../../../middleware/adminAuth.m
 import validate from '../../../middleware/validate.mjs';
 import { readDocument, updateDocument } from '../../../services/shop/documents.mjs';
 import { joinWaiting, toSubscriber } from '../../../services/newsletter/subscribers.mjs';
+import { FLAG_WORDS, inboxOf, looksFake } from '../../../services/newsletter/fakeCheck.mjs';
 import { assertReady, campaignWaiting, deliverCampaign, sendToMore } from '../../../services/newsletter/campaigns.mjs';
 
 /** The newsletter for the admin: the list, its settings, and campaigns. */
@@ -20,8 +21,27 @@ const remove = requirePermission('newsletter', 'delete');
 
 /* Subscribers */
 
+/**
+ * The list, each with `flag` when it looks fake or Brevo reported a problem:
+ * a dotted Gmail address, two addresses reaching one Gmail inbox, or a
+ * bounce, block or spam complaint. `flagText` says why, for the admin.
+ */
 router.get('/subscribers', view, async (req, res) => {
-    res.json({ data: (await prisma.subscriber.findMany({ orderBy: { createdAt: 'desc' } })).map(toSubscriber) });
+    const list = await prisma.subscriber.findMany({ orderBy: { createdAt: 'desc' } });
+    const inboxes = new Map();
+    for (const s of list) inboxes.set(inboxOf(s.email), (inboxes.get(inboxOf(s.email)) ?? 0) + 1);
+    res.json({
+        data: list.map((s) => {
+            const flag = (s.problem && s.problem !== 'unsubscribed' ? s.problem : null) ?? looksFake(s.email) ?? (inboxes.get(inboxOf(s.email)) > 1 ? 'same-inbox' : null);
+            return { ...toSubscriber(s), flag, flagText: flag ? FLAG_WORDS[flag] : null };
+        }),
+    });
+});
+
+/** Erase several at once: fake sign-ups, or privacy requests. Each address and its consent record go. */
+router.post('/subscribers/erase', remove, validate(z.object({ ids: z.array(z.string()).min(1).max(5000) })), async (req, res) => {
+    const { count } = await prisma.subscriber.deleteMany({ where: { id: { in: req.body.ids } } });
+    res.json({ data: count });
 });
 
 const findSubscriber = async (id) => {
