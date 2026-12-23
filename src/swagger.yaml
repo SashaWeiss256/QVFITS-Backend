@@ -581,7 +581,7 @@ paths:
   /admin/newsletter/settings:
     get: { tags: [Newsletter and site], summary: 'Consent words and welcome email; PATCH changes them', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
   /admin/newsletter/campaigns:
-    get: { tags: [Newsletter and site], summary: 'Campaigns; POST drafts, PATCH /{id}, POST /{id}/schedule { sendAt }, /{id}/unschedule, /{id}/send, DELETE /{id}', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
+    get: { tags: [Newsletter and site], summary: 'Campaigns; POST drafts, PATCH /{id}, POST /{id}/schedule { sendAt }, /{id}/unschedule, /{id}/send, DELETE /{id}; a sent one carries `waiting` (joined since, not sent it): GET /{id}/waiting lists them, POST /{id}/send-more { ids } sends it to them', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
   /admin/messages:
     get: { tags: [Newsletter and site], summary: 'The contact inbox; PATCH /{id} { status }, DELETE /{id}', security: [{ adminBearer: [] }], responses: { '200': { description: OK } } }
   /admin/vee/questions:

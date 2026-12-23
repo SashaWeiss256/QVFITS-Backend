@@ -41,13 +41,17 @@ const fromUnsubscribeToken = (token) => {
  */
 const join = async (s, data = {}) => {
     const settings = await readDocument('newsletter');
-    const welcome = settings.welcome.enabled && !s.welcomeSentAt;
     const now = new Date();
-    const row = await prisma.subscriber.update({
+    let row = await prisma.subscriber.update({
         where: { id: s.id },
-        data: { ...data, status: 'subscribed', confirmedAt: now, confirmTokenHash: null, welcomeSentAt: welcome ? now : s.welcomeSentAt },
+        data: { ...data, status: 'subscribed', confirmedAt: now, confirmTokenHash: null },
     });
-    if (welcome) {
+    // The welcome is claimed before it is written: of two sign-ups at the same moment, only one
+    // finds it unsent, so the address never gets it twice.
+    const claimed = settings.welcome.enabled
+        && (await prisma.subscriber.updateMany({ where: { id: s.id, OR: [{ welcomeSentAt: null }, { welcomeSentAt: { isSet: false } }] }, data: { welcomeSentAt: now } })).count === 1;
+    if (claimed) {
+        row = { ...row, welcomeSentAt: now };
         await queueEmail({
             to: s.email,
             kind: 'newsletter-welcome',

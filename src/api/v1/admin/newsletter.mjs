@@ -8,7 +8,7 @@ import { requireAdmin, requirePermission } from '../../../middleware/adminAuth.m
 import validate from '../../../middleware/validate.mjs';
 import { readDocument, updateDocument } from '../../../services/shop/documents.mjs';
 import { joinWaiting, toSubscriber } from '../../../services/newsletter/subscribers.mjs';
-import { assertReady, deliverCampaign } from '../../../services/newsletter/campaigns.mjs';
+import { assertReady, campaignWaiting, deliverCampaign, sendToMore } from '../../../services/newsletter/campaigns.mjs';
 
 /** The newsletter for the admin: the list, its settings, and campaigns. */
 const router = express.Router();
@@ -84,8 +84,32 @@ const campaignFields = z.object({
     cta: z.object({ label: z.string().max(60), target: z.record(z.string(), z.unknown()).optional(), href: z.string().max(500).nullish() }),
 });
 
+// Each sent campaign carries `waiting`: subscribers on the list now who haven't had it (they joined since).
 router.get('/campaigns', view, async (req, res) => {
-    res.json({ data: await prisma.campaign.findMany({ orderBy: { updatedAt: 'desc' } }) });
+    const [campaigns, subs, written] = await Promise.all([
+        prisma.campaign.findMany({ orderBy: { updatedAt: 'desc' } }),
+        prisma.subscriber.findMany({ where: { status: 'subscribed' }, select: { email: true } }),
+        prisma.outboxEmail.findMany({ where: { kind: 'campaign' }, select: { to: true, ref: true } }),
+    ]);
+    const got = new Map();
+    for (const w of written) got.set(w.ref, (got.get(w.ref) ?? new Set()).add(w.to.toLowerCase()));
+    res.json({
+        data: campaigns.map((c) => (c.status === 'sent'
+            ? { ...c, waiting: subs.filter((s) => !got.get(c.id)?.has(s.email.toLowerCase())).length }
+            : c)),
+    });
+});
+
+/** A sent campaign's subscribers who haven't had it yet, newest first, for "Send to new subscribers". */
+router.get('/campaigns/:id/waiting', view, async (req, res) => {
+    const c = await findCampaign(req.params.id, { editable: false });
+    res.json({ data: c.status === 'sent' ? await campaignWaiting(c) : [] });
+});
+
+/** Send a sent campaign to the picked subscribers who haven't had it. Anyone who has is skipped. */
+router.post('/campaigns/:id/send-more', edit, validate(z.object({ ids: z.array(z.string()).min(1).max(5000) })), async (req, res) => {
+    const c = await findCampaign(req.params.id, { editable: false });
+    res.json({ data: await sendToMore(c, req.body.ids) });
 });
 
 // Saving needs only a subject so a draft can be kept half done.
