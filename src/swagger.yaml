@@ -560,6 +560,8 @@ paths:
     post: { tags: [Newsletter and site], summary: 'Confirm { token }: for links sent before sign-ups stopped needing one', responses: { '200': { description: OK } } }
   /newsletter/unsubscribe:
     post: { tags: [Newsletter and site], summary: 'Unsubscribe { token } from any newsletter email (signed, so it can''t be made up)', responses: { '200': { description: OK } } }
+  /newsletter/unsubscribe/one-click:
+    post: { tags: [Newsletter and site], summary: 'One-click unsubscribe from the mail app (RFC 8058), ?token= in the address; the List-Unsubscribe header on newsletter emails points here', parameters: [{ name: token, in: query, required: true, schema: { type: string } }], responses: { '200': { description: OK } } }
   /account/newsletter:
     get: { tags: [Account], summary: 'The account''s own newsletter status; PUT { on } switches it', responses: { '200': { description: OK } } }
   /site/offers:

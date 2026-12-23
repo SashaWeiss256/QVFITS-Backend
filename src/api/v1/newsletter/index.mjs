@@ -2,6 +2,7 @@ import express from 'express';
 import { z } from 'zod';
 
 import validate from '../../../middleware/validate.mjs';
+import { AppError } from '../../../utils/AppError.js';
 import { optionalCustomer } from '../../../middleware/customerAuth.mjs';
 import { readDocument } from '../../../services/shop/documents.mjs';
 import { confirmSubscription, subscribe, toSubscriber, unsubscribeByToken } from '../../../services/newsletter/subscribers.mjs';
@@ -31,6 +32,15 @@ router.post('/subscribe', optionalCustomer, validate(z.object({
 
 router.post('/confirm', validate(z.object({ token: z.string().min(1).max(200) })), async (req, res) => {
     res.json({ data: toSubscriber(await confirmSubscription(req.body.token)) });
+});
+
+// One-click unsubscribe from the mail app (RFC 8058): Gmail and Yahoo POST here from the
+// List-Unsubscribe header, with the token in the address and nothing to read in the body.
+router.post('/unsubscribe/one-click', async (req, res) => {
+    const token = String(req.query.token ?? '').slice(0, 200);
+    if (!token) throw new AppError('That link is not complete.', 400);
+    await unsubscribeByToken(token);
+    res.status(200).json({ data: { status: 'unsubscribed' } });
 });
 
 router.post('/unsubscribe', validate(z.object({ token: z.string().min(1).max(200) })), async (req, res) => {

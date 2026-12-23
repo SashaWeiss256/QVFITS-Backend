@@ -15,6 +15,12 @@ const envSchema = z.object({
     // api.zeptomail.eu or .in for an account on those data centres. An empty value counts as not set.
     ZEPTOMAIL_TOKEN: z.preprocess((v) => v || undefined, z.string().optional()),
     ZEPTOMAIL_API_URL: z.preprocess((v) => v || undefined, z.string().url().default("https://api.zeptomail.com/v1.1/email")),
+    // The newsletter (welcome email, campaigns) goes through Brevo's email API: ZeptoMail only takes
+    // transactional email. Without the key newsletter emails are held in the Outbox. The daily limit
+    // matches Brevo's free plan (300 a day); 0 for a paid plan with no daily cap.
+    BREVO_API_KEY: z.preprocess((v) => v || undefined, z.string().optional()),
+    BREVO_API_URL: z.preprocess((v) => v || undefined, z.string().url().default("https://api.brevo.com/v3/smtp/email")),
+    BREVO_DAILY_LIMIT: z.preprocess((v) => (v === undefined || v === '' ? undefined : v), z.coerce.number().int().min(0).default(300)),
     // Else Zoho Mail's SMTP (blocked on DigitalOcean Droplets). Leave the user and password out too and
     // emails stay in the Outbox unsent. smtp.zoho.com for a personal account, smtppro.zoho.com for a
     // domain (organisation) account; .eu, .in and so on for other data centres.

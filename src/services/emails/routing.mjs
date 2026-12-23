@@ -15,6 +15,10 @@ import { env } from '../../env.mjs';
  */
 const SALES = new Set(['order-update', 'low-stock', 'new-order']);
 const NEWSLETTER = new Set(['newsletter-confirm', 'newsletter-welcome', 'campaign']);
+
+/** The newsletter's emails, which go through Brevo: ZeptoMail only takes transactional email. */
+export const NEWSLETTER_KINDS = [...NEWSLETTER];
+export const isNewsletter = (kind) => NEWSLETTER.has(kind);
 const ACCOUNT = new Set(['account-confirm', 'password-reset', 'staff-invite']);
 const FROM_INFO = new Set([...NEWSLETTER, ...ACCOUNT, 'new-message']);
 

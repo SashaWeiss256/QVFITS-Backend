@@ -10,6 +10,7 @@ import { connectRedis } from './utils/redis.mjs';
 import { startScheduler } from './jobs/scheduler.mjs';
 import { startEmailWorker } from './services/emails/queue.mjs';
 import { isMailConfigured, mailRoute } from './services/emails/zohoMail.js';
+import { isNewsletterMailConfigured } from './services/emails/brevo.mjs';
 
 const app = express();
 
@@ -64,6 +65,7 @@ app.start = async () => {
         // Emails go out through ZeptoMail (or Zoho SMTP) once one is set up; until then they wait in the Outbox.
         startEmailWorker();
         console.info(isMailConfigured() ? `Email: sending through ${mailRoute() === 'zeptomail' ? 'ZeptoMail' : 'Zoho SMTP'}` : 'Email: no ZeptoMail token or Zoho mailbox set up, so emails stay in the Outbox');
+        console.info(isNewsletterMailConfigured() ? 'Newsletter: sending through Brevo' : 'Newsletter: no BREVO_API_KEY, so welcome emails and campaigns are held in the Outbox');
     });
 
     if (env.NODE_ENV !== 'test') {
